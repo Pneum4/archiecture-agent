@@ -1,20 +1,20 @@
-시스템에서 사용 가능한 9가지 질의 유형과 처리 방식에 대한 슬라이드 생성을 시작했습니다. 완료되면 스튜디오 탭에서 확인하실 수 있습니다.
-
-질의 유형과 처리 방식은 '의도 분류(Intent Classification)' 단계에서 사용자의 질문을 분석하여 결정됩니다. 규칙 기반(Rule-based)으로 우선순위에 따라 하향식(Top-down)으로 매칭되며, 각 유형별 처리 방식은 다음과 같습니다.
-
 **1. 그룹 기반 질의**
-*   **GROUP_COUNT (그룹 구성 집계)**: "그룹"과 "개수", "몇 개" 등의 키워드가 포함될 때 매칭됩니다. `GraphRetriever`의 `countNodesInGroup`을 사용하여 Cypher 쿼리와 풀텍스트 매칭으로 특정 그룹의 노드 개수를 파악합니다.
-*   **GROUP_ROLE (그룹 역할/설명)**: "그룹"과 "역할", "설명" 등의 키워드가 포함될 때 매칭됩니다. `GraphRetriever`의 `groupRole`을 사용하여 해당 그룹 노드의 설명을 가져옵니다.
+*   **그룹 역할 및 설명 (`GROUP_ROLE`)**: "Client Presentation Layer 그룹의 역할".
+*   **그룹 구성 집계 (`GROUP_COUNT`)**: "Client Presentation Layer 그룹에 포함된 노드 개수".
 
 **2. 설명 및 구조 질의**
-*   **NODE_DESCRIBE (단일 노드 설명)**: "설명" 키워드와 단일 노드의 라벨이 매칭될 때 사용됩니다. `HybridRetriever`를 사용하여 라벨 매칭과 1-hop 확장을 통해 주변 정보를 함께 가져옵니다.
-*   **NODE_PAIR_RELATION (양자 관계 설명)**: "A와 B" 패턴이거나 라벨 2개 이상과 "관계" 키워드가 매칭될 때 사용됩니다. `GraphRetriever`의 `relationBetween`을 사용하여 두 노드 간의 최단 경로(shortestPath)를 탐색합니다.
-*   **STRUCTURE_TOPIC (주제 기반 구조 탐색)**: "관련 구조" 등의 키워드나 노드 라벨 1개 명시 없이 "구조" 키워드가 포함될 때 매칭됩니다. `VectorRetriever`를 사용하여 의미 기반으로 2-hop까지 확장 탐색합니다.
-*   **IMPLEMENTATION_TOPIC (주제 기반 구현 방법)**: "구현 방법", "어떻게 구현" 등의 키워드가 포함될 때 매칭됩니다. `VectorRetriever`를 사용하여 관련 노드의 path나 설명 필드를 강조하여 검색합니다.
+*   **단일 노드 설명 (`NODE_DESCRIBE`)**: "Next.js Frontend UI를 설명해줘".
+*   **양자 관계 설명 (`NODE_PAIR_RELATION`)**: "A와 B의 관계 설명".
+*   **주제 기반 구조 탐색 (`STRUCTURE_TOPIC`)**: "diagram visualization 관련 구조".
+*   **주제 기반 구현 방법 (`IMPLEMENTATION_TOPIC`)**: "diagram visualization 구현 방법".
 
 **3. 관계 기반 질의**
-*   **EDGE_BEHAVIOR_NODES (엣지 기반 노드 탐색)**: "관련 노드" 키워드가 있고 "설명"이 없을 때 매칭됩니다. 엣지의 보조 라벨인 `EdgeText`를 대상으로 벡터 검색을 수행하여 엣지의 양 끝 노드 정보를 가져옵니다.
-*   **EDGE_BEHAVIOR_EXPLAIN (주변 노드 기반 행위 설명)**: "관련 노드 기반 설명" 또는 "행위 설명" 등의 키워드가 포함될 때 매칭됩니다. `EdgeText` 벡터 검색 후 양 끝 노드와 주변 그룹의 컨텍스트까지 함께 가져옵니다.
+*   **엣지 레이블/설명 기반 노드 탐색 (`EDGE_BEHAVIOR_NODES`)**: "Verifies user permissions 행위 관련 노드".
+*   **주변 노드 기반 행위 설명 (`EDGE_BEHAVIOR_EXPLAIN`)**: "관련 노드 기반 행위 설명" 또는 "관련 노드 기반으로 Verifies user permissions 설명".
 
-**4. 기타**
-*   **FALLBACK**: 위의 어떤 규칙에도 매칭되지 않는 경우 적용되며, 기본적으로 `Hybrid` 검색을 수행합니다.
+**4. 위상(Topology) 질의 (신규)**
+*   **허브 식별 (`HUB_NODES`)**: "많은 연결을 가지고 중심이 되는 '허브' 역할의 노드는 무엇이며 어떤 기능을 수행하나요?".
+*   **데이터 흐름 추적 (`FLOW_TRACE`)**: "사용자가 특정 요청을 보내면(예: Login Request) 데이터가 어떤 노드들을 거쳐 흘러가나요?" 또는 "Login Request 이후 데이터가 어떤 노드들을 거쳐".
+
+**5. 폴백 (Fallback)**
+*   **기타 질의 (`FALLBACK`)**: 특정 예시 문장은 명시되어 있지 않으나, 위의 10가지 매칭 힌트(키워드 및 패턴)에 모두 해당하지 않아 하이브리드 검색으로 넘어가는 일반적인 질문 형태입니다.

@@ -1,0 +1,37 @@
+  생성 파일
+
+  docs/guidelines/features.json — 전체 task 목록
+   (21개)
+  - Phase 0~5, 각 task마다 id, title,
+  description, status, files, dependencies 포함
+  - status는 pending | in_progress | done |
+  skipped
+  - AI는 done 처리만 허용 — 사람이 직접 수정
+  가능한 구조
+
+  docs/handover/current.md — 세션 인수인계 문서
+  - 마지막 세션에서 한 것 / 현재 상태 / 다음 할
+  일
+  - 중요 결정 사항 요약 (archId, TX 경계, 임베딩
+   정책 등)
+  - 미해결 항목 체크리스트
+
+  docs/guidelines/code-guidelines.md (상단 추가)
+   — 세션 시작 시 읽는 순서 명시
+
+  ---
+  작업 흐름
+
+  새 세션 시작
+      ↓
+  docs/handover/current.md 읽기
+      ↓
+  features.json에서 다음 pending task 확인
+      ↓
+  코드 작성 (2단계 파이프라인 준수)
+      ↓
+  task 완료 → features.json status "done" 변경
+      ↓
+  handover/current.md 갱신 후 세션 종료
+
+  Phase 0 (수동 검증 3건)부터 시작하면 됩니다.
