@@ -1,5 +1,6 @@
-reviewed_at: 2026-04-20T00:00:00+09:00
-plan_file: docs/plans/2026-04-20-hello-controller.md
+reviewed_at: 2026-04-21T00:00:00+09:00
+plan_file: docs/plans/2026-04-21-graphrag-system.md
 verdict: APPROVED
 blockers_found: 0
-warnings_found: 3
+warnings_found: 9
+review_round: 6
