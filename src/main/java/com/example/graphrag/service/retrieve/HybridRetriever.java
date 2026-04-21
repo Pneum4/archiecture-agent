@@ -65,7 +65,8 @@ public class HybridRetriever {
         ranked.sort(Comparator.comparingDouble(VectorRetriever.ScoredResult::score).reversed());
 
         List<VectorRetriever.ScoredResult> topResults = ranked.stream().limit(topK).toList();
-        log.debug("HybridRetriever archId={} query='{}' merged={} topK={}", archId, query, merged.size(), topResults.size());
+        log.info("HybridRetriever: archId={}, merged={}, returned={}", archId, merged.size(), topResults.size());
+        log.debug("HybridRetriever query='{}'", query);
         return topResults;
     }
 

@@ -47,8 +47,11 @@ public class QueryService {
 
         ContextResult ctx = buildContext(intent, resolvedArchId, question);
 
-        String wrappedContext = wrapAndTruncate(ctx.rawContext(), isLargeIntent(intent) ? maxTokensLarge : maxTokens);
+        int tokenBudget = isLargeIntent(intent) ? maxTokensLarge : maxTokens;
+        String wrappedContext = wrapAndTruncate(ctx.rawContext(), tokenBudget);
         boolean truncated = wrappedContext.contains("[TRUNCATED]");
+        log.info("Context 조립 완료: intent={}, archId={}, contextChars={}, truncated={}, sources={}",
+                intent, resolvedArchId, ctx.rawContext().length(), truncated, ctx.sources().size());
 
         String answer = assistant.ask(wrappedContext, question);
 

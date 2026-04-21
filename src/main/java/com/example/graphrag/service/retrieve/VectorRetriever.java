@@ -49,7 +49,8 @@ public class VectorRetriever {
                 .build();
 
         List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(request).matches();
-        log.debug("Vector search kind={} archId={} query='{}' hits={}", kind, archId, query, matches.size());
+        log.info("Vector search: kind={}, archId={}, hits={}", kind, archId, matches.size());
+        log.debug("Vector search query='{}'", query);
 
         List<String> refIds = matches.stream()
                 .map(m -> m.embedded().metadata().getString("refId"))

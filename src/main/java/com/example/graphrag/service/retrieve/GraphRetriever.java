@@ -22,6 +22,7 @@ public class GraphRetriever {
 
     public String groupRole(String archId, String groupLabel) {
         String lucene = sanitizer.escape(groupLabel);
+        log.debug("groupRole: archId={}, lucene={}", archId, lucene);
         try (Session session = driver.session()) {
             var result = session.run("""
                 CALL db.index.fulltext.queryNodes('groupLabelFulltext', $lucene) YIELD node, score
@@ -40,6 +41,7 @@ public class GraphRetriever {
 
     public String countNodesInGroup(String archId, String groupLabel) {
         String lucene = sanitizer.escape(groupLabel);
+        log.debug("countNodesInGroup: archId={}, lucene={}", archId, lucene);
         try (Session session = driver.session()) {
             var result = session.run("""
                 CALL db.index.fulltext.queryNodes('groupLabelFulltext', $lucene) YIELD node, score
@@ -59,6 +61,7 @@ public class GraphRetriever {
 
     public String describeNode(String archId, String nodeLabel) {
         String lucene = sanitizer.escape(nodeLabel);
+        log.debug("describeNode: archId={}, lucene={}", archId, lucene);
         try (Session session = driver.session()) {
             var result = session.run("""
                 CALL db.index.fulltext.queryNodes('nodeLabelFulltext', $lucene) YIELD node, score
@@ -120,6 +123,7 @@ public class GraphRetriever {
     }
 
     public String findHubNodes(String archId, int topK) {
+        log.debug("findHubNodes: archId={}, topK={}", archId, topK);
         try (Session session = driver.session()) {
             var result = session.run("""
                 MATCH (:Architecture {id:$archId})-[:CONTAINS_NODE]->(n:Node)
@@ -152,6 +156,7 @@ public class GraphRetriever {
 
     public String traceFlow(String archId, String startHint) {
         String lucene = sanitizer.escape(startHint);
+        log.debug("traceFlow: archId={}, lucene={}", archId, lucene);
         try (Session session = driver.session()) {
             // Step 1: 시작 EdgeText 탐색
             var etResult = session.run("""
@@ -198,6 +203,7 @@ public class GraphRetriever {
     }
 
     public String fullArchitectureSnapshot(String archId) {
+        log.debug("fullArchitectureSnapshot: archId={}", archId);
         try (Session session = driver.session()) {
             var result = session.run("""
                 MATCH (a:Architecture {id:$archId})

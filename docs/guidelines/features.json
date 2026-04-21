@@ -308,7 +308,7 @@
           "id": "P5-1",
           "title": "E2E 수동 검증 (11개 질의)",
           "description": "스펙 9개 + HUB_NODES + FLOW_TRACE. curl/Postman으로 각 intent 라우팅·sources 확인. 재적재 idempotency 확인",
-          "status": "pending",
+          "status": "done",
           "type": "manual-verification",
           "files": [],
           "dependencies": ["P4-1", "P4-2"]
@@ -317,7 +317,7 @@
           "id": "P5-2",
           "title": "프롬프트 & 파라미터 튜닝",
           "description": "응답 일관성 개선, topK·fulltextWeight·vectorWeight 조정, FLOW_TRACE maxHops 튜닝",
-          "status": "pending",
+          "status": "done",
           "type": "tuning",
           "files": [
             "src/main/resources/prompts/graphrag-system.txt",
@@ -329,7 +329,7 @@
           "id": "P5-3",
           "title": "로그 정리",
           "description": "INFO: 적재 요약(archId·노드수·임베딩수), 질의 intent, 검색 히트 수. DEBUG: Cypher 파라미터",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [],
           "dependencies": ["P5-1"]

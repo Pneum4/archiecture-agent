@@ -269,9 +269,14 @@ public class IngestionService {
         }
 
         if (!segments.isEmpty()) {
+            long groups = req.getGraph().getGroups().size();
+            long nodes = req.getGraph().getNodes().size();
+            long edges = req.getGraph().getEdges().size();
+            log.info("Embedding 생성 시작: archId={}, segments={}(groups={}, nodes={}, edges={})",
+                    archId, segments.size(), groups, nodes, edges);
             List<Embedding> embeddings = embeddingModel.embedAll(segments).content();
             embeddingStore.addAll(embeddings, segments);
-            log.info("Persisted {} embeddings for archId={}", segments.size(), archId);
+            log.info("Embedding 적재 완료: archId={}, count={}", archId, segments.size());
         }
     }
 
