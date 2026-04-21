@@ -1,0 +1,140 @@
+# 세션 인수인계 문서
+
+> **규칙**: 세션 종료 시 이 파일을 갱신한다. 새 세션 시작 시 이 파일을 가장 먼저 읽는다.
+> feature 완료 상태는 `docs/guidelines/features.json`의 해당 task `status`를 `"done"`으로 변경한다.
+
+---
+
+## 마지막 작업 세션
+
+- **날짜**: 2026-04-21
+- **완료한 것**:
+
+  | Task | 내용 |
+  |------|------|
+  | P3-6 | `QueryService` — 11 intent 라우팅, Context 조립(maxTokens 6000/20000), 토큰 초과 폴백, `resolveArchId()` 단일 지점, `<context>` XML 래핑 + 2000자 절삭 |
+  | P3-6 | `QueryRequest` / `QueryResponse` / `SourceRef` DTO 작성 |
+  | P3-7 | `QueryController` — POST /api/v1/query |
+  | P3-7 | `QueryControllerTest` — @WebMvcTest + MockMvc, 4개 케이스 (정상 응답, 필수 필드 누락 400, archId 자동 채택, 복수 아키텍처 400) |
+
+- **현재 상태**: P3-7까지 완료. Phase 3 전체 완료. Phase 4부터 미착수.
+
+---
+
+## 다음 세션에서 해야 할 것
+
+### Phase 4 — 다이어그램 메타 API + 예외 핸들러 (의존성 모두 충족)
+
+| Task | 내용 | 의존 |
+|------|------|------|
+| P4-1 | `DiagramController` — GET /api/v1/diagrams(페이지네이션), GET /api/v1/diagrams/{archId}, DELETE /api/v1/diagrams/{archId} → IngestionService.delete() 재사용 | P2-4, P3-7 ✓ |
+| P4-2 | `GlobalExceptionHandler` + `IngestionException`(이미 생성됨, 내용 확인) + `ObjectMapperConfig` | P2-4 ✓ |
+
+### Phase 4 완료 후
+
+```
+P5-1 (E2E 수동 검증 — 11개 질의)
+  → P5-2 (프롬프트 & 파라미터 튜닝)
+  → P5-3 (로그 정리)
+```
+
+---
+
+## 중요 결정 사항 (구현 시 참고)
+
+| 항목 | 결정 내용 |
+|------|-----------|
+| archId | `username__repo` (attempt 제외, lastAttempt 속성으로만 보존) |
+| 임베딩 | OpenAI `text-embedding-3-large` 3072차원 — **현재 모델 사용 불가 → 코드만 작성, 테스트 미수행** |
+| LLM | LM Studio `google/gemma-4-e4b` `http://localhost:1234/v1` |
+| Neo4j | 5.11+ 필수 (3072차원 벡터 인덱스 지원) |
+| TX 경계 | `TransactionTemplate` 명시 사용 (`@Transactional` 금지) |
+| 동시성 | `IngestionLockRegistry` (ConcurrentHashMap archId 단위 락) |
+| 임베딩 정리 | Cypher fallback(`MATCH (e:Embedding) WHERE e.archId=$archId DETACH DELETE e`) 사용 |
+| resolveArchId | 아키텍처 1개이면 자동 채택, 0개/복수이면 HTTP 400 |
+| 토큰 카운팅 | 단순 문자 수 근사(4문자 ≈ 1토큰) 사용 |
+
+---
+
+## 전체 생성 파일 목록 (누적)
+
+```
+build.gradle
+src/main/resources/application.properties
+src/main/resources/prompts/graphrag-system.txt
+
+src/main/java/com/example/graphrag/
+├── config/
+│   ├── Neo4jIndexInitializer.java
+│   └── TransactionConfig.java
+├── domain/
+│   ├── Architecture.java
+│   ├── Group.java
+│   ├── NodeEntity.java
+│   ├── EdgeText.java
+│   └── ConnectsTo.java
+├── repository/
+│   ├── ArchitectureRepository.java
+│   ├── GroupRepository.java
+│   ├── NodeRepository.java
+│   └── GraphQueryRepository.java
+├── dto/
+│   ├── IngestRequest.java
+│   ├── GraphPayload.java
+│   ├── QueryRequest.java
+│   ├── QueryResponse.java
+│   └── SourceRef.java
+├── service/
+│   ├── IngestionService.java
+│   ├── IngestionLockRegistry.java
+│   ├── QueryService.java
+│   ├── classify/
+│   │   ├── QueryIntent.java
+│   │   └── RuleBasedQueryClassifier.java
+│   └── retrieve/
+│       ├── LuceneQuerySanitizer.java
+│       ├── GraphRetriever.java
+│       ├── VectorRetriever.java
+│       └── HybridRetriever.java
+├── controller/
+│   ├── IngestionController.java
+│   └── QueryController.java
+├── ai/
+│   ├── GraphRagAssistant.java
+│   ├── prompt/SystemPrompts.java
+│   └── config/
+│       ├── LangChain4jConfig.java
+│       ├── EmbeddingStoreConfig.java
+│       └── AssistantConfig.java
+├── exception/
+│   └── IngestionException.java          ← 골격만 작성, P4-2에서 핸들러와 함께 완성
+└── (P4-1, P4-2 미착수)
+
+src/test/java/com/example/graphrag/
+├── service/
+│   ├── IngestionServiceIntegrationTest.java
+│   └── classify/
+│       └── RuleBasedQueryClassifierTest.java
+└── controller/
+    └── QueryControllerTest.java
+```
+
+---
+
+## 미해결 / 확인 필요
+
+- [ ] `Neo4jEmbeddingStore.removeAll(Filter)` 지원 여부 → Cypher fallback 사용 중
+- [ ] 통합 테스트(`IngestionServiceIntegrationTest`) 실제 실행 여부 (Docker 환경 필요)
+- [ ] `QueryControllerTest` — MockMvc에서 archId=null 파라미터 전달 방식 검증 필요
+- [ ] P4-2: `IngestionException`은 이미 생성됨(`exception/IngestionException.java`) — `GlobalExceptionHandler`와 `ObjectMapperConfig`만 추가 작성하면 됨
+
+---
+
+## 참조 파일
+
+| 파일 | 용도 |
+|------|------|
+| `docs/plans/2026-04-21-graphrag-system.md` | 전체 구현 계획서 |
+| `docs/plans/2026-04-21-graphrag-system.review.md` | Adversarial Review 이력 (6차 APPROVED) |
+| `docs/guidelines/features.json` | 작업 단위별 완료 현황 |
+| `docs/guidelines/code-guidelines.md` | 코드 작성 2단계 절차 |

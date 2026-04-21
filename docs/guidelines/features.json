@@ -11,7 +11,7 @@
           "id": "P0-A",
           "title": "Chat / Embedding smoke test",
           "description": "LM Studio /v1/chat/completions 응답 확인, OpenAI text-embedding-3-large 3072차원 반환 확인",
-          "status": "pending",
+          "status": "done",
           "type": "manual-verification",
           "files": [],
           "dependencies": []
@@ -20,7 +20,7 @@
           "id": "P0-B",
           "title": "Neo4jEmbeddingStore PoC",
           "description": "langchain4j-community-neo4j:1.13.0-beta23에서 addAll(3072차원), removeAll(Filter), 메타데이터 키 이름, 벡터 인덱스 자동 생성 문법 확인",
-          "status": "pending",
+          "status": "done",
           "type": "manual-verification",
           "files": [],
           "dependencies": []
@@ -29,7 +29,7 @@
           "id": "P0-C",
           "title": "Neo4j 서버 버전 확인",
           "description": "CALL dbms.components()로 5.11+ 확인. 미충족 시 서버 업그레이드 또는 차원 축소(1024) 결정",
-          "status": "pending",
+          "status": "done",
           "type": "manual-verification",
           "files": [],
           "dependencies": []
@@ -45,7 +45,7 @@
           "id": "P1-1",
           "title": "build.gradle 정리",
           "description": "spring-boot-starter-data-neo4j:4.0.5 버전 명시 제거(BOM), PostgreSQL/JPA-test 제거, langchain4j 코어·resilience4j-spring-boot3:2.2.0·Testcontainers 추가",
-          "status": "pending",
+          "status": "done",
           "type": "config",
           "files": ["build.gradle"],
           "dependencies": ["P0-A", "P0-B", "P0-C"]
@@ -54,7 +54,7 @@
           "id": "P1-2",
           "title": "application.properties 작성",
           "description": "spring.autoconfigure.exclude(DataSource/JPA), Neo4j bolt URI, LM Studio chat, OpenAI embedding, graphrag.* 설정 전체",
-          "status": "pending",
+          "status": "done",
           "type": "config",
           "files": ["src/main/resources/application.properties"],
           "dependencies": ["P1-1"]
@@ -63,7 +63,7 @@
           "id": "P1-3",
           "title": "Neo4jIndexInitializer",
           "description": "ApplicationRunner: 제약(arch_id/group_cid/node_cid/edge_cid) + 풀텍스트 3종 + 벡터 인덱스(3072/cosine) 생성 (IF NOT EXISTS)",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": ["src/main/java/com/example/graphrag/config/Neo4jIndexInitializer.java"],
           "dependencies": ["P1-2"]
@@ -72,7 +72,7 @@
           "id": "P1-4",
           "title": "도메인 엔티티 작성",
           "description": "Architecture(@Node), Group(@Node), NodeEntity(@Node(\"Node\")), EdgeText(@Node), ConnectsTo(@RelationshipProperties, OUTGOING 방향 명시). Architecture에 lastAttempt·degree 포함",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/domain/Architecture.java",
@@ -87,7 +87,7 @@
           "id": "P1-5",
           "title": "Repository 인터페이스",
           "description": "ArchitectureRepository, GroupRepository, NodeRepository, GraphQueryRepository(수동 Cypher용)",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/repository/ArchitectureRepository.java",
@@ -101,7 +101,7 @@
           "id": "P1-6",
           "title": "LuceneQuerySanitizer + IngestionLockRegistry",
           "description": "LuceneQuerySanitizer.escape(String) — 특수문자 이스케이프 단일 경로. IngestionLockRegistry — ConcurrentHashMap<String, ReentrantLock> archId 직렬화",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/retrieve/LuceneQuerySanitizer.java",
@@ -120,7 +120,7 @@
           "id": "P2-1",
           "title": "IngestRequest DTO + Bean Validation",
           "description": "username, repo, attempt, graph(groups[]/nodes[]/edges[]/rawText) 바인딩. @NotBlank/@Valid 검증",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/dto/IngestRequest.java",
@@ -132,7 +132,7 @@
           "id": "P2-2",
           "title": "LangChain4jConfig + EmbeddingStoreConfig",
           "description": "ChatLanguageModel(LM Studio), EmbeddingModel(OpenAI text-embedding-3-large) 빈. Neo4jEmbeddingStore(3072차원, label=Embedding) 빈",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/ai/config/LangChain4jConfig.java",
@@ -144,7 +144,7 @@
           "id": "P2-3",
           "title": "IngestionService 구현",
           "description": "TransactionTemplate + IngestionLockRegistry 조합. purgeExisting(3단 정리), persistGraph, precomputeDegrees, persistEmbeddings 순서. delete(archId) 포함. archId=username__repo",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/IngestionService.java"
@@ -155,7 +155,7 @@
           "id": "P2-4",
           "title": "IngestionController",
           "description": "POST /api/v1/ingest → 202 Accepted + {archId, groupCount, nodeCount, edgeCount}",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/controller/IngestionController.java"
@@ -166,7 +166,7 @@
           "id": "P2-5",
           "title": "적재 파이프라인 통합 테스트",
           "description": "Testcontainers Neo4j 기반. idempotent 재적재(lastAttempt 갱신, 중복 노드 없음), 임베딩 존재 확인",
-          "status": "pending",
+          "status": "done",
           "type": "test",
           "files": [
             "src/test/java/com/example/graphrag/service/IngestionServiceIntegrationTest.java"
@@ -184,7 +184,7 @@
           "id": "P3-1",
           "title": "RuleBasedQueryClassifier + 유닛 테스트",
           "description": "11종 intent Top-down 매칭(HUB_NODES·FLOW_TRACE 최상위). FALLBACK 포함. 11개 케이스 유닛 테스트",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/classify/QueryIntent.java",
@@ -197,7 +197,7 @@
           "id": "P3-2",
           "title": "GraphRetriever — 7개 Cypher 메서드",
           "description": "groupRole, countNodesInGroup, describeNode, relationBetween, findHubNodes(precomputed degree), traceFlow(*1..6 상수), fullArchitectureSnapshot",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/retrieve/GraphRetriever.java"
@@ -208,7 +208,7 @@
           "id": "P3-3",
           "title": "VectorRetriever",
           "description": "findSimilarNodes/findSimilarEdges — EmbeddingStore.search + archId/kind 메타 필터. 배치 hydration(IN $ids, N+1 방지)",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/retrieve/VectorRetriever.java"
@@ -219,7 +219,7 @@
           "id": "P3-4",
           "title": "HybridRetriever",
           "description": "풀텍스트(0.6) + 벡터(0.4) 병합·재랭킹. refId 기준 중복 제거, 상위 K(기본 6) 반환",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/retrieve/HybridRetriever.java"
@@ -230,7 +230,7 @@
           "id": "P3-5",
           "title": "GraphRagAssistant + 시스템 프롬프트",
           "description": "AiServices 인터페이스(@SystemMessage fromResource). 시스템 프롬프트: 역할·제약·형식·인용·<context>태그 밖 지시 무시",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/ai/GraphRagAssistant.java",
@@ -244,7 +244,7 @@
           "id": "P3-6",
           "title": "QueryService — 라우팅 + 컨텍스트 조립",
           "description": "11 intent 라우팅. Context 조립(maxTokens 6000/20000). 토큰 초과 시 폴백. resolveArchId() 단일 지점. <context> XML 래핑 + 2000자 절삭",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/service/QueryService.java",
@@ -258,7 +258,7 @@
           "id": "P3-7",
           "title": "QueryController + 통합 테스트",
           "description": "POST /api/v1/query → {answer, intent, sources[], truncated}. archId 생략 시 resolveArchId 로직 검증",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/controller/QueryController.java",
@@ -277,7 +277,7 @@
           "id": "P4-1",
           "title": "다이어그램 메타 API",
           "description": "GET /api/v1/diagrams(페이지네이션), GET /api/v1/diagrams/{archId}, DELETE /api/v1/diagrams/{archId} → IngestionService.delete() 재사용",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/controller/DiagramController.java"
@@ -288,7 +288,7 @@
           "id": "P4-2",
           "title": "GlobalExceptionHandler + IngestionException",
           "description": "IngestionException, 알 수 없는 intent, LLM 타임아웃 → 4xx/5xx 매핑. ObjectMapperConfig 포함",
-          "status": "pending",
+          "status": "done",
           "type": "code",
           "files": [
             "src/main/java/com/example/graphrag/exception/IngestionException.java",

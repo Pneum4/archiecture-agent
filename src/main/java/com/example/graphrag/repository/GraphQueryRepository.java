@@ -1,0 +1,37 @@
+package com.example.graphrag.repository;
+
+import com.example.graphrag.domain.Architecture;
+import org.springframework.data.neo4j.repository.Neo4jRepository;
+import org.springframework.data.neo4j.repository.query.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Map;
+
+public interface GraphQueryRepository extends Neo4jRepository<Architecture, String> {
+
+    @Query("""
+        MATCH (a:Architecture)
+        RETURN a
+        ORDER BY a.ingestedAt DESC
+        SKIP $skip LIMIT $limit
+        """)
+    List<Architecture> findAllPaged(@Param("skip") long skip, @Param("limit") int limit);
+
+    @Query("MATCH (a:Architecture) RETURN count(a)")
+    long countAll();
+
+    @Query("""
+        MATCH (a:Architecture {id: $archId})
+        OPTIONAL MATCH (a)-[:CONTAINS_GROUP]->(g:Group)
+        OPTIONAL MATCH (a)-[:CONTAINS_NODE]->(n:Node)
+        RETURN count(DISTINCT g) AS groupCount, count(DISTINCT n) AS nodeCount
+        """)
+    Map<String, Object> countGroupsAndNodes(@Param("archId") String archId);
+
+    @Query("""
+        MATCH (a:Architecture {id: $archId})-[:CONTAINS_NODE]->(n)-[r:CONNECTS_TO]->()
+        RETURN count(r) AS edgeCount
+        """)
+    long countEdges(@Param("archId") String archId);
+}
