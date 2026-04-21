@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NonInteractive -File .claude/hooks/check-plan.ps1",
+            "timeout": 10,
+            "statusMessage": "계획 파일 확인 중..."
+          }
+        ]
+      }
+    ]
+  }
+}
