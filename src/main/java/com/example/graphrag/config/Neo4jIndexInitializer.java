@@ -17,11 +17,10 @@ public class Neo4jIndexInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        log.info("Initializing Neo4j constraints and indexes...");
+        log.info("Initializing Neo4j constraints and fulltext indexes...");
         try (Session session = driver.session()) {
             createConstraints(session);
             createFulltextIndexes(session);
-            createVectorIndex(session);
         }
         log.info("Neo4j initialization complete.");
     }
@@ -48,16 +47,4 @@ public class Neo4jIndexInitializer implements ApplicationRunner {
             """);
     }
 
-    private void createVectorIndex(Session session) {
-        session.run("""
-            CREATE VECTOR INDEX graphrag_embeddings IF NOT EXISTS
-            FOR (e:Embedding) ON (e.embedding)
-            OPTIONS {
-              indexConfig: {
-                `vector.dimensions`: 3072,
-                `vector.similarity_function`: 'cosine'
-              }
-            }
-            """);
-    }
 }

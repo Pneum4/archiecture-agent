@@ -1,4 +1,4 @@
-package com.example.graphrag.repository;
+package com.example.graphrag.repository.graph;
 
 import com.example.graphrag.domain.Architecture;
 import org.springframework.data.neo4j.repository.Neo4jRepository;

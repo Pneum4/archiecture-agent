@@ -3,7 +3,7 @@ package com.example.graphrag.service;
 import com.example.graphrag.ai.GraphRagAssistant;
 import com.example.graphrag.dto.QueryResponse;
 import com.example.graphrag.dto.SourceRef;
-import com.example.graphrag.repository.ArchitectureRepository;
+import com.example.graphrag.repository.graph.ArchitectureRepository;
 import com.example.graphrag.service.classify.QueryIntent;
 import com.example.graphrag.service.classify.RuleBasedQueryClassifier;
 import com.example.graphrag.service.retrieve.GraphRetriever;

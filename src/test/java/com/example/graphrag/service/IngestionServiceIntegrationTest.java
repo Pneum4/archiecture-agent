@@ -2,11 +2,12 @@ package com.example.graphrag.service;
 
 import com.example.graphrag.dto.GraphPayload;
 import com.example.graphrag.dto.IngestRequest;
+import com.example.graphrag.repository.embedding.EmbeddingRepository;
+import com.example.graphrag.support.AbstractGraphRagIntegrationTest;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.output.Response;
-import dev.langchain4j.store.embedding.EmbeddingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.neo4j.driver.Driver;
@@ -16,33 +17,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.Neo4jContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@Testcontainers
-class IngestionServiceIntegrationTest {
-
-    @Container
-    static Neo4jContainer<?> neo4j = new Neo4jContainer<>("neo4j:5.26")
-            .withoutAuthentication();
-
-    @DynamicPropertySource
-    static void neo4jProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.neo4j.uri", neo4j::getBoltUrl);
-        registry.add("spring.neo4j.authentication.username", () -> "neo4j");
-        registry.add("spring.neo4j.authentication.password", () -> "");
-        registry.add("langchain4j.open-ai.embedding-model.api-key", () -> "test-key");
-    }
+class IngestionServiceIntegrationTest extends AbstractGraphRagIntegrationTest {
 
     @TestConfiguration
     static class MockEmbeddingConfig {
@@ -53,7 +36,13 @@ class IngestionServiceIntegrationTest {
                 @Override
                 public Response<List<Embedding>> embedAll(List<TextSegment> segments) {
                     List<Embedding> embeddings = segments.stream()
-                            .map(s -> Embedding.from(new float[3072]))
+                            .map(s -> {
+                                float[] v = new float[3072];
+                                for (int i = 0; i < v.length; i++) {
+                                    v[i] = (float) Math.sin(i * 0.01);
+                                }
+                                return Embedding.from(v);
+                            })
                             .toList();
                     return Response.from(embeddings);
                 }
@@ -67,11 +56,18 @@ class IngestionServiceIntegrationTest {
     @Autowired
     private Driver driver;
 
+    @Autowired
+    private EmbeddingRepository embeddingRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void cleanup() {
         try (Session session = driver.session()) {
             session.run("MATCH (n) DETACH DELETE n");
         }
+        embeddingRepository.deleteAll();
     }
 
     private IngestRequest buildRequest(String username, String repo, String attempt) {
@@ -179,5 +175,56 @@ class IngestionServiceIntegrationTest {
             ).single().get(0).asLong();
             assertThat(count).isZero();
         }
+    }
+
+    @Test
+    void delete_removesEmbeddingsFromPgVector() {
+        ingestionService.ingest(buildRequest("alice", "myrepo", "1"));
+        assertThat(embeddingRepository.count()).isGreaterThan(0);
+
+        ingestionService.delete("alice__myrepo");
+
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM graphrag_embeddings WHERE arch_id = ?",
+                Long.class, "alice__myrepo");
+        assertThat(count).isZero();
+    }
+
+    @Test
+    void persistEmbeddings_storesInPgVector() {
+        ingestionService.ingest(buildRequest("alice", "myrepo", "1"));
+
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM graphrag_embeddings WHERE arch_id = ?",
+                Long.class, "alice__myrepo");
+        // 1 group + 2 nodes + 1 edge = 4 segments
+        assertThat(count).isEqualTo(4L);
+    }
+
+    @Test
+    void schemaMatchesEntity() {
+        // graphrag_embeddings 테이블의 컬럼이 EmbeddingEntity 와 일치하는지 검증
+        List<Map<String, Object>> columns = jdbcTemplate.queryForList("""
+            SELECT column_name, data_type, is_nullable
+              FROM information_schema.columns
+             WHERE table_name = 'graphrag_embeddings'
+             ORDER BY ordinal_position
+            """);
+
+        List<String> columnNames = columns.stream()
+                .map(c -> (String) c.get("column_name"))
+                .toList();
+
+        assertThat(columnNames).containsExactlyInAnyOrder(
+                "id", "arch_id", "kind", "ref_id", "label", "content", "embedding", "created_at");
+
+        // id 는 NOT NULL
+        columns.stream()
+                .filter(c -> "id".equals(c.get("column_name")))
+                .findFirst()
+                .ifPresent(c -> assertThat(c.get("is_nullable")).isEqualTo("NO"));
+
+        // embedding 컬럼 존재 확인
+        assertThat(columnNames).contains("embedding");
     }
 }

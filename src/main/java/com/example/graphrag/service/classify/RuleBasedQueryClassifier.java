@@ -20,7 +20,7 @@ public class RuleBasedQueryClassifier {
             "(?=.*그룹)(?=.*(?:역할|설명))", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern EDGE_BEHAVIOR_EXPLAIN_PATTERN = Pattern.compile(
-            "관련 노드 기반.{0,10}설명|행위 설명", Pattern.CASE_INSENSITIVE);
+            "관련 노드 기반.*설명|행위 설명", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern EDGE_BEHAVIOR_NODES_PATTERN = Pattern.compile(
             "(?=.*(?:관련된 노드|관련 노드))(?!.*설명)", Pattern.CASE_INSENSITIVE);

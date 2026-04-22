@@ -8,10 +8,10 @@ import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Session;
-import org.neo4j.driver.Values;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,24 +48,39 @@ public class IngestionService {
         String archId = buildArchId(req.getUsername(), req.getRepo());
         lockRegistry.acquire(archId);
         try {
-            return transactionTemplate.execute(status -> {
-                purgeExisting(archId);
+            // JPA TX: 기존 임베딩 삭제
+            embeddingStore.removeAll(MetadataFilterBuilder.metadataKey("archId").isEqualTo(archId));
+
+            // Neo4j TX: 그래프 순수 적재
+            transactionTemplate.execute(status -> {
+                purgeGraphOnly(archId);
                 persistGraph(archId, req);
                 precomputeDegrees(archId);
-                persistEmbeddings(archId, req);
-                long groupCount = countLabel(archId, "CONTAINS_GROUP");
-                long nodeCount = countLabel(archId, "CONTAINS_NODE");
-                long edgeCount = countEdges(archId);
-                log.info("Ingestion complete: archId={}, groups={}, nodes={}, edges={}",
-                        archId, groupCount, nodeCount, edgeCount);
-                return Map.of(
-                        "archId", archId,
-                        "groupCount", groupCount,
-                        "nodeCount", nodeCount,
-                        "edgeCount", edgeCount
-                );
+                return null;
             });
+
+            // JPA TX: 신규 임베딩 적재
+            persistEmbeddings(archId, req);
+
+            long groupCount = countLabel(archId, "CONTAINS_GROUP");
+            long nodeCount = countLabel(archId, "CONTAINS_NODE");
+            long edgeCount = countEdges(archId);
+            log.info("Ingestion complete: archId={}, groups={}, nodes={}, edges={}",
+                    archId, groupCount, nodeCount, edgeCount);
+            return Map.of(
+                    "archId", archId,
+                    "groupCount", groupCount,
+                    "nodeCount", nodeCount,
+                    "edgeCount", edgeCount
+            );
         } catch (Exception e) {
+            log.warn("Ingestion failed for archId={}, attempting embedding compensation", archId);
+            try {
+                embeddingStore.removeAll(MetadataFilterBuilder.metadataKey("archId").isEqualTo(archId));
+            } catch (Exception ce) {
+                log.warn("Compensation removeAll failed for archId={}", archId, ce);
+                e.addSuppressed(ce);
+            }
             throw new IngestionException("Ingestion failed for archId=" + archId, e);
         } finally {
             lockRegistry.release(archId);
@@ -75,8 +90,12 @@ public class IngestionService {
     public void delete(String archId) {
         lockRegistry.acquire(archId);
         try {
+            // JPA TX: 임베딩 먼저 삭제 (멱등 — 없어도 no-op)
+            embeddingStore.removeAll(MetadataFilterBuilder.metadataKey("archId").isEqualTo(archId));
+
+            // Neo4j TX: 그래프 삭제
             transactionTemplate.execute(status -> {
-                purgeExisting(archId);
+                purgeGraphOnly(archId);
                 return null;
             });
             log.info("Deleted archId={}", archId);
@@ -87,7 +106,7 @@ public class IngestionService {
         }
     }
 
-    private void purgeExisting(String archId) {
+    private void purgeGraphOnly(String archId) {
         try (Session session = driver.session()) {
             // Step i: EdgeText 정리
             session.run("""
@@ -101,12 +120,6 @@ public class IngestionService {
                 MATCH (a:Architecture {id:$archId})
                 OPTIONAL MATCH (a)-[:CONTAINS_NODE|CONTAINS_GROUP]->(x)
                 DETACH DELETE a, x
-                """, Map.of("archId", archId));
-
-            // Step iii: 임베딩 정리 (Cypher fallback)
-            session.run("""
-                MATCH (e:Embedding) WHERE e.archId = $archId
-                DETACH DELETE e
                 """, Map.of("archId", archId));
         }
     }
@@ -165,7 +178,6 @@ public class IngestionService {
                         "shape", n.getShape() != null ? n.getShape() : ""
                 ));
 
-                // BELONGS_TO Group
                 if (n.getGroupId() != null && !n.getGroupId().isBlank()) {
                     String groupCompositeId = archId + ":" + n.getGroupId().trim();
                     session.run("""
@@ -188,7 +200,6 @@ public class IngestionService {
                 String toCompositeId = archId + ":" + e.getTo();
                 String edgeCompositeId = archId + ":" + edgeId;
 
-                // CONNECTS_TO
                 session.run("""
                     MATCH (from:Node {compositeId:$fromId})
                     MATCH (to:Node {compositeId:$toId})
@@ -203,7 +214,6 @@ public class IngestionService {
                         "style", e.getStyle() != null ? e.getStyle() : ""
                 ));
 
-                // EdgeText + DESCRIBES_EDGE
                 session.run("""
                     MATCH (from:Node {compositeId:$fromId})
                     MATCH (to:Node {compositeId:$toId})
@@ -269,11 +279,11 @@ public class IngestionService {
         }
 
         if (!segments.isEmpty()) {
-            long groups = req.getGraph().getGroups().size();
-            long nodes = req.getGraph().getNodes().size();
-            long edges = req.getGraph().getEdges().size();
             log.info("Embedding 생성 시작: archId={}, segments={}(groups={}, nodes={}, edges={})",
-                    archId, segments.size(), groups, nodes, edges);
+                    archId, segments.size(),
+                    req.getGraph().getGroups().size(),
+                    req.getGraph().getNodes().size(),
+                    req.getGraph().getEdges().size());
             List<Embedding> embeddings = embeddingModel.embedAll(segments).content();
             embeddingStore.addAll(embeddings, segments);
             log.info("Embedding 적재 완료: archId={}, count={}", archId, segments.size());
