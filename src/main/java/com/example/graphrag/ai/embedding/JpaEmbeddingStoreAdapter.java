@@ -14,10 +14,8 @@ import dev.langchain4j.store.embedding.filter.comparison.IsEqualTo;
 import dev.langchain4j.store.embedding.filter.logical.And;
 import dev.langchain4j.data.document.Metadata;
 import lombok.RequiredArgsConstructor;
-import org.postgresql.util.PGobject;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -86,7 +84,7 @@ public class JpaEmbeddingStoreAdapter implements EmbeddingStore<TextSegment> {
                     "search requires And(archId, kind) IsEqualTo filters");
         }
         int topK = Math.max(1, Math.min(req.maxResults(), 1000));
-        Object queryVec = toPgVector(req.queryEmbedding().vector());
+        String queryVec = toVectorString(req.queryEmbedding().vector());
         List<EmbeddingSearchRow> rows = repo.searchByCosine(keys.archId(), keys.kind(), queryVec, topK);
         List<EmbeddingMatch<TextSegment>> matches = rows.stream()
                 .map(r -> new EmbeddingMatch<>(
@@ -139,8 +137,8 @@ public class JpaEmbeddingStoreAdapter implements EmbeddingStore<TextSegment> {
         return new FilterKeys(archId, kind);
     }
 
-    /** float[] → org.postgresql.util.PGobject(type="vector"). */
-    static Object toPgVector(float[] vec) {
+    /** float[] → PostgreSQL vector literal string, e.g. "[0.1,0.2,...]". */
+    static String toVectorString(float[] vec) {
         StringBuilder sb = new StringBuilder(vec.length * 10).append('[');
         for (int i = 0; i < vec.length; i++) {
             if (!Float.isFinite(vec[i])) {
@@ -151,14 +149,7 @@ public class JpaEmbeddingStoreAdapter implements EmbeddingStore<TextSegment> {
             sb.append(vec[i]);
         }
         sb.append(']');
-        try {
-            PGobject o = new PGobject();
-            o.setType("vector");
-            o.setValue(sb.toString());
-            return o;
-        } catch (SQLException ex) {
-            throw new IllegalStateException("PGobject setValue failed", ex);
-        }
+        return sb.toString();
     }
 
     record FilterKeys(String archId, String kind) {}

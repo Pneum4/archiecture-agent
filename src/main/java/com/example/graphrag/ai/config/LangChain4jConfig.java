@@ -19,14 +19,16 @@ public class LangChain4jConfig {
             @Value("${langchain4j.open-ai.chat-model.api-key}") String apiKey,
             @Value("${langchain4j.open-ai.chat-model.model-name}") String modelName,
             @Value("${langchain4j.open-ai.chat-model.temperature:0.2}") double temperature,
-            @Value("${langchain4j.open-ai.chat-model.max-tokens:4096}") int maxTokens) {
+            @Value("${langchain4j.open-ai.chat-model.max-tokens:4096}") int maxTokens,
+            @Value("${langchain4j.open-ai.chat-model.timeout-seconds:300}") int timeoutSeconds) {
         return OpenAiChatModel.builder()
                 .baseUrl(baseUrl)
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(temperature)
-                .maxTokens(maxTokens)
-                .timeout(Duration.ofSeconds(120))
+                //.maxTokens(maxTokens)
+                .maxCompletionTokens(maxTokens)
+                .timeout(Duration.ofSeconds(timeoutSeconds))
                 .logRequests(true)
                 .logResponses(true)
                 .build();

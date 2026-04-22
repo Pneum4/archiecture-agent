@@ -24,16 +24,16 @@ public interface EmbeddingRepository extends JpaRepository<EmbeddingEntity, UUID
                ref_id       AS refId,
                label        AS label,
                content      AS content,
-               1 - (embedding <=> :queryVec) AS score
+               1 - (embedding <=> CAST(:queryVec AS vector)) AS score
           FROM graphrag_embeddings
          WHERE arch_id = :archId
            AND kind    = :kind
-         ORDER BY embedding <=> :queryVec
+         ORDER BY embedding <=> CAST(:queryVec AS vector)
          LIMIT :topK
         """, nativeQuery = true)
     List<EmbeddingSearchRow> searchByCosine(@Param("archId") String archId,
                                              @Param("kind") String kind,
-                                             @Param("queryVec") Object queryVec,
+                                             @Param("queryVec") String queryVec,
                                              @Param("topK") int topK);
 
     interface EmbeddingSearchRow {

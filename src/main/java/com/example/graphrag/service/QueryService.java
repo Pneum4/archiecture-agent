@@ -49,7 +49,7 @@ public class QueryService {
 
         int tokenBudget = isLargeIntent(intent) ? maxTokensLarge : maxTokens;
         String wrappedContext = wrapAndTruncate(ctx.rawContext(), tokenBudget);
-        boolean truncated = wrappedContext.contains("[TRUNCATED]");
+        boolean truncated = wrappedContext.endsWith("[TRUNCATED]");
         log.info("Context 조립 완료: intent={}, archId={}, contextChars={}, truncated={}, sources={}",
                 intent, resolvedArchId, ctx.rawContext().length(), truncated, ctx.sources().size());
 
@@ -170,8 +170,8 @@ public class QueryService {
             body = body.substring(0, charLimit);
             truncated = true;
         }
-        String wrapped = "<context>\n" + body + "\n</context>";
-        return truncated ? wrapped + "\n[TRUNCATED]" : wrapped;
+        // <context> 래핑은 시스템 프롬프트 템플릿({{context}})이 담당하므로 여기선 raw content만 반환
+        return truncated ? body + "\n[TRUNCATED]" : body;
     }
 
     private String truncateDescription(String text) {
