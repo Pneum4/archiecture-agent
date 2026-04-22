@@ -6,7 +6,6 @@ import org.springframework.data.neo4j.repository.query.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Map;
 
 public interface GraphQueryRepository extends Neo4jRepository<Architecture, String> {
 
@@ -22,12 +21,16 @@ public interface GraphQueryRepository extends Neo4jRepository<Architecture, Stri
     long countAll();
 
     @Query("""
-        MATCH (a:Architecture {id: $archId})
-        OPTIONAL MATCH (a)-[:CONTAINS_GROUP]->(g:Group)
-        OPTIONAL MATCH (a)-[:CONTAINS_NODE]->(n:Node)
-        RETURN count(DISTINCT g) AS groupCount, count(DISTINCT n) AS nodeCount
+        MATCH (a:Architecture {id: $archId})-[:CONTAINS_GROUP]->(g:Group)
+        RETURN count(DISTINCT g)
         """)
-    Map<String, Object> countGroupsAndNodes(@Param("archId") String archId);
+    long countGroups(@Param("archId") String archId);
+
+    @Query("""
+        MATCH (a:Architecture {id: $archId})-[:CONTAINS_NODE]->(n:Node)
+        RETURN count(DISTINCT n)
+        """)
+    long countNodes(@Param("archId") String archId);
 
     @Query("""
         MATCH (a:Architecture {id: $archId})-[:CONTAINS_NODE]->(n)-[r:CONNECTS_TO]->()

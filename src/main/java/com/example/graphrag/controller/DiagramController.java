@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/diagrams")
@@ -52,9 +51,8 @@ public class DiagramController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "아키텍처를 찾을 수 없습니다: " + archId));
 
-        Map<String, Object> counts = graphQueryRepository.countGroupsAndNodes(archId);
-        long groupCount = ((Number) counts.getOrDefault("groupCount", 0L)).longValue();
-        long nodeCount = ((Number) counts.getOrDefault("nodeCount", 0L)).longValue();
+        long groupCount = graphQueryRepository.countGroups(archId);
+        long nodeCount = graphQueryRepository.countNodes(archId);
         long edgeCount = graphQueryRepository.countEdges(archId);
 
         return new DiagramDetail(architecture, groupCount, nodeCount, edgeCount);
