@@ -1,6 +1,6 @@
 package com.example.graphrag.ai.config;
 
-import dev.langchain4j.model.chat.ChatLanguageModel;
+import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
@@ -14,7 +14,7 @@ import java.time.Duration;
 public class LangChain4jConfig {
 
     @Bean
-    public ChatLanguageModel chatLanguageModel(
+    public ChatModel chatLanguageModel(
             @Value("${langchain4j.open-ai.chat-model.base-url}") String baseUrl,
             @Value("${langchain4j.open-ai.chat-model.api-key}") String apiKey,
             @Value("${langchain4j.open-ai.chat-model.model-name}") String modelName,
