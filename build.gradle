@@ -19,22 +19,27 @@ repositories {
 
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springframework.boot:spring-boot-starter-data-neo4j'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+	implementation 'org.postgresql:postgresql'
+	implementation 'com.pgvector:pgvector:0.1.6'
+
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	annotationProcessor 'org.projectlombok:lombok'
 
-	runtimeOnly 'org.postgresql:postgresql'
+	implementation 'dev.langchain4j:langchain4j:1.13.0'
+	implementation 'dev.langchain4j:langchain4j-open-ai:1.13.0'
 
-    // 2. Neo4j 핵심 엔진 (Spring Data Neo4j 4.0.5)
-    // - 엔티티 매핑(@Node) 및 레포지토리 기능을 담당합니다.
-    implementation 'org.springframework.boot:spring-boot-starter-data-neo4j:4.0.5'
-    // OpenAI LLM 사용을 위한 라이브러리
-    implementation 'dev.langchain4j:langchain4j-open-ai:1.13.0'
-    // Neo4j를 Vector Store 및 GraphStore로 사용하기 위한 커뮤니티 라이브러리
-    implementation 'dev.langchain4j:langchain4j-community-neo4j:1.13.0-beta23'
+	implementation 'io.github.resilience4j:resilience4j-spring-boot3:2.2.0'
+	implementation 'io.github.resilience4j:resilience4j-reactor:2.2.0'
 
-	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.testcontainers:neo4j:1.20.4'
+	testImplementation 'org.testcontainers:postgresql:1.20.4'
+	testImplementation 'org.testcontainers:junit-jupiter:1.20.4'
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'

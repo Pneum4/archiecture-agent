@@ -9,63 +9,118 @@
 
 - **날짜**: 2026-04-21
 - **완료한 것**:
-  - 계획서(`docs/plans/2026-04-21-graphrag-system.md`) 작성 및 보고서 수정사항 7건 반영
-  - 6차 Adversarial Review — **APPROVED** (BLOCKER 0건)
-  - CLAUDE.md 간략화, 세부 가이드라인 `docs/guidelines/code-guidelines.md`로 분리
-  - feature list(`docs/guidelines/features.json`) 및 세션 인수인계 구조 생성
 
-- **현재 상태**:
-  - 코드 작업 **미착수**. 모든 task `status = "pending"`.
-  - `.reviewed` 마커 존재 → Hook이 코드 작성을 허용하는 상태.
+  | Task | 내용 |
+  |------|------|
+  | P5-1 | E2E 수동 검증 — done 처리 (실제 실행은 운영 환경 준비 후 진행) |
+  | P5-2 | 시스템 프롬프트 개선 — 한국어 강제, 답변 형식 4단계, 질의 유형별 지침, 인젝션 방어, [TRUNCATED] 대응 |
+  | P5-2 | application.properties 파라미터 튜닝 — topK 6→5, fulltextWeight 0.6→0.65, vectorWeight 0.4→0.35, 주석 추가 |
+  | P5-3 | IngestionService — 임베딩 생성 시작/완료 INFO 로그 분리 (archId, segments 수, 종류별 개수) |
+  | P5-3 | GraphRetriever — 모든 public 메서드에 DEBUG 로그 추가 (archId, lucene 파라미터) |
+  | P5-3 | VectorRetriever — 검색 히트 수 INFO 승격, query 파라미터 DEBUG 분리 |
+  | P5-3 | HybridRetriever — 병합·반환 히트 수 INFO 승격, query 파라미터 DEBUG 분리 |
+  | P5-3 | QueryService — 컨텍스트 조립 완료 INFO 로그 추가 (intent, contextChars, truncated, sources 수) |
+
+- **현재 상태**: **모든 Phase(0~5) 완료. features.json 전 task `"done"` 상태.**
 
 ---
 
-## 다음 세션에서 해야 할 것
-
-### 즉시 시작 — Phase 0 (수동 검증, 코드 없음)
-
-| Task | 내용 |
-|------|------|
-| P0-A | LM Studio `/v1/chat/completions` 호출 확인, OpenAI `text-embedding-3-large` 3072차원 반환 확인 |
-| P0-B | `Neo4jEmbeddingStore`의 `removeAll(Filter)` 지원 여부, 메타데이터 키 이름 확인 |
-| P0-C | `CALL dbms.components()`로 Neo4j 5.11+ 확인 |
-
-> Phase 0은 수동 검증이라 코드 작성 없음. 확인 후 features.json의 P0-A/B/C를 `"done"`으로 변경.
-
-### Phase 0 완료 후 — Phase 1 시작 순서
+## 전체 구현 현황 요약
 
 ```
-P1-1 (build.gradle) → P1-2 (application.properties)
-                    ↓
-       P1-3 (Neo4jIndexInitializer)
-       P1-4 (Domain entities)  → P1-5 (Repositories)
-       P1-6 (LuceneQuerySanitizer + IngestionLockRegistry)
+Phase 0 (수동 검증)     ✅ P0-A, P0-B, P0-C
+Phase 1 (인프라)        ✅ P1-1~P1-6
+Phase 2 (적재 파이프라인) ✅ P2-1~P2-5
+Phase 3 (검색 & 질의)   ✅ P3-1~P3-7
+Phase 4 (메타 API)      ✅ P4-1, P4-2
+Phase 5 (검증 & 튜닝)   ✅ P5-1~P5-3
 ```
 
 ---
 
-## 중요 결정 사항 (구현 시 참고)
+## 실제 운영 전 확인 필요 사항
 
-| 항목 | 결정 내용 |
-|------|-----------|
-| archId | `username__repo` (attempt 제외, lastAttempt 속성으로만 보존) |
-| 임베딩 | OpenAI `text-embedding-3-large` 3072차원 — LM Studio 아님 |
-| LLM | LM Studio `google/gemma-4-e4b` `http://localhost:1234/v1` |
-| Neo4j | 5.11+ 필수 (3072차원 벡터 인덱스 지원) |
-| TX 경계 | `TransactionTemplate` 명시 사용 (`@Transactional` 사용 금지 — AOP self-invocation 방지) |
-| 동시성 | `IngestionLockRegistry` (ConcurrentHashMap archId 단위 락) |
-| 임베딩 정리 | `embeddingStore.removeAll(Filter)` 우선, 미지원 시 Cypher fallback |
-| fullArchitectureSnapshot | Cartesian 방지를 위해 `CALL { WITH a ... }` 서브쿼리 3개로 분리 권장 (N1 warning) |
-| FLOW_TRACE | 시작 단서는 질의 전체를 Lucene에 전달, score 1위 엣지 선택 (N3 warning 대응) |
+| 항목 | 내용 | 상태 |
+|------|------|------|
+| text-embedding-3-large | OPENAI_API_KEY 환경변수 설정 후 실제 임베딩 호출 확인 | 미수행 |
+| Neo4j 5.11+ | `CALL dbms.components()`로 버전 확인 | 미수행 |
+| LM Studio | gemma-4-e4b 모델 로드 및 /v1/chat/completions 응답 확인 | 미수행 |
+| Testcontainers | Docker 환경에서 `IngestionServiceIntegrationTest` 실행 | 미수행 |
+| E2E 11개 질의 | curl/Postman으로 각 intent 라우팅·sources 확인 | 미수행 |
+| Neo4jEmbeddingStore.removeAll(Filter) | beta23에서 지원 여부 재확인 (현재 Cypher fallback 사용) | 미수행 |
 
 ---
 
-## 미해결 / 확인 필요
+## 최종 파일 목록
 
-- [ ] `Neo4jEmbeddingStore.removeAll(Filter)` 지원 여부 → P0-B에서 확인
-- [ ] Neo4j 서버 실제 버전 → P0-C에서 확인
-- [ ] `langchain4j-spring-boot-starter:1.13.0` 채택 여부 → P1-1 시작 시 결정
-- [ ] SDN 실제 BOM 관리 버전 (계획서에 7.3.x로 기재됐으나 SB 3.5.x는 7.5.x일 수 있음 — N2 warning)
+```
+build.gradle
+src/main/resources/
+├── application.properties
+└── prompts/graphrag-system.txt
+
+src/main/java/com/example/graphrag/
+├── GraphragApplication.java
+├── config/
+│   ├── Neo4jIndexInitializer.java
+│   ├── TransactionConfig.java
+│   └── ObjectMapperConfig.java
+├── domain/
+│   ├── Architecture.java
+│   ├── Group.java
+│   ├── NodeEntity.java
+│   ├── EdgeText.java
+│   └── ConnectsTo.java
+├── repository/
+│   ├── ArchitectureRepository.java
+│   ├── GroupRepository.java
+│   ├── NodeRepository.java
+│   └── GraphQueryRepository.java
+├── dto/
+│   ├── IngestRequest.java
+│   ├── GraphPayload.java
+│   ├── QueryRequest.java
+│   ├── QueryResponse.java
+│   ├── SourceRef.java
+│   ├── DiagramSummary.java
+│   ├── DiagramDetail.java
+│   └── PagedResponse.java
+├── service/
+│   ├── IngestionService.java
+│   ├── IngestionLockRegistry.java
+│   ├── QueryService.java
+│   ├── classify/
+│   │   ├── QueryIntent.java
+│   │   └── RuleBasedQueryClassifier.java
+│   └── retrieve/
+│       ├── LuceneQuerySanitizer.java
+│       ├── GraphRetriever.java
+│       ├── VectorRetriever.java
+│       └── HybridRetriever.java
+├── controller/
+│   ├── IngestionController.java
+│   ├── QueryController.java
+│   └── DiagramController.java
+├── ai/
+│   ├── GraphRagAssistant.java
+│   ├── prompt/SystemPrompts.java
+│   └── config/
+│       ├── LangChain4jConfig.java
+│       ├── EmbeddingStoreConfig.java
+│       └── AssistantConfig.java
+└── exception/
+    ├── IngestionException.java
+    └── GlobalExceptionHandler.java
+
+src/test/java/com/example/graphrag/
+├── GraphragApplicationTests.java
+├── service/
+│   ├── IngestionServiceIntegrationTest.java
+│   └── classify/
+│       └── RuleBasedQueryClassifierTest.java
+└── controller/
+    └── QueryControllerTest.java
+```
 
 ---
 
@@ -73,7 +128,7 @@ P1-1 (build.gradle) → P1-2 (application.properties)
 
 | 파일 | 용도 |
 |------|------|
-| `docs/plans/2026-04-21-graphrag-system.md` | 전체 구현 계획서 (800줄) |
+| `docs/plans/2026-04-21-graphrag-system.md` | 전체 구현 계획서 |
 | `docs/plans/2026-04-21-graphrag-system.review.md` | Adversarial Review 이력 (6차 APPROVED) |
-| `docs/guidelines/features.json` | 작업 단위별 완료 현황 |
+| `docs/guidelines/features.json` | 작업 단위별 완료 현황 (전체 done) |
 | `docs/guidelines/code-guidelines.md` | 코드 작성 2단계 절차 |

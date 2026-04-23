@@ -1,0 +1,194 @@
+package com.example.graphrag.service;
+
+import com.example.graphrag.ai.GraphRagAssistant;
+import com.example.graphrag.dto.QueryResponse;
+import com.example.graphrag.dto.SourceRef;
+import com.example.graphrag.repository.graph.ArchitectureRepository;
+import com.example.graphrag.service.classify.QueryIntent;
+import com.example.graphrag.service.classify.RuleBasedQueryClassifier;
+import com.example.graphrag.service.retrieve.GraphRetriever;
+import com.example.graphrag.service.retrieve.HybridRetriever;
+import com.example.graphrag.service.retrieve.VectorRetriever;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class QueryService {
+
+    private final RuleBasedQueryClassifier classifier;
+    private final GraphRetriever graphRetriever;
+    private final VectorRetriever vectorRetriever;
+    private final HybridRetriever hybridRetriever;
+    private final GraphRagAssistant assistant;
+    private final ArchitectureRepository architectureRepository;
+
+    @Value("${graphrag.retriever.topK:6}")
+    private int topK;
+
+    @Value("${graphrag.context.maxTokens:6000}")
+    private int maxTokens;
+
+    @Value("${graphrag.context.maxTokensLarge:20000}")
+    private int maxTokensLarge;
+
+    public QueryResponse answer(String question, String archId) {
+        String resolvedArchId = resolveArchId(archId);
+        QueryIntent intent = classifier.classify(question);
+        log.info("Query intent={} archId={} question='{}'", intent, resolvedArchId, question);
+
+        ContextResult ctx = buildContext(intent, resolvedArchId, question);
+
+        int tokenBudget = isLargeIntent(intent) ? maxTokensLarge : maxTokens;
+        String wrappedContext = wrapAndTruncate(ctx.rawContext(), tokenBudget);
+        boolean truncated = wrappedContext.endsWith("[TRUNCATED]");
+        log.info("Context 조립 완료: intent={}, archId={}, contextChars={}, truncated={}, sources={}",
+                intent, resolvedArchId, ctx.rawContext().length(), truncated, ctx.sources().size());
+
+        String answer = assistant.ask(wrappedContext, question);
+
+        return QueryResponse.builder()
+                .answer(answer)
+                .intent(intent)
+                .sources(ctx.sources())
+                .truncated(truncated)
+                .resolvedArchId(resolvedArchId.equals(archId) ? null : resolvedArchId)
+                .build();
+    }
+
+    // ── archId 해석 ──────────────────────────────────────────────────────────
+
+    String resolveArchId(String archId) {
+        if (archId != null && !archId.isBlank()) {
+            return archId;
+        }
+        List<?> all = architectureRepository.findAll();
+        if (all.size() == 1) {
+            String resolved = ((com.example.graphrag.domain.Architecture) all.get(0)).getId();
+            log.info("archId 생략 → 자동 채택: {}", resolved);
+            return resolved;
+        }
+        if (all.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "{\"error\":{\"code\":\"ARCHID_REQUIRED\",\"message\":\"적재된 아키텍처가 없습니다.\"}}");
+        }
+        List<String> ids = all.stream()
+                .map(a -> ((com.example.graphrag.domain.Architecture) a).getId())
+                .toList();
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "{\"error\":{\"code\":\"ARCHID_REQUIRED\",\"availableArchIds\":" + ids + "}}");
+    }
+
+    // ── Intent 라우팅 & 컨텍스트 조립 ────────────────────────────────────────
+
+    private ContextResult buildContext(QueryIntent intent, String archId, String question) {
+        return switch (intent) {
+            case GROUP_ROLE -> {
+                String ctx = graphRetriever.groupRole(archId, question);
+                yield new ContextResult(ctx, sourcesFromGraph(ctx, "group"));
+            }
+            case GROUP_COUNT -> {
+                String ctx = graphRetriever.countNodesInGroup(archId, question);
+                yield new ContextResult(ctx, sourcesFromGraph(ctx, "group"));
+            }
+            case NODE_DESCRIBE -> {
+                List<VectorRetriever.ScoredResult> hits = hybridRetriever.retrieve(archId, question);
+                yield buildFromHits(hits);
+            }
+            case NODE_PAIR_RELATION -> {
+                List<VectorRetriever.ScoredResult> hits = hybridRetriever.retrieve(archId, question);
+                yield buildFromHits(hits);
+            }
+            case STRUCTURE_TOPIC, IMPLEMENTATION_TOPIC -> {
+                String snapshot = graphRetriever.fullArchitectureSnapshot(archId);
+                boolean fits = estimateTokens(snapshot) <= maxTokensLarge;
+                if (fits) {
+                    yield new ContextResult(snapshot, List.of());
+                }
+                // 폴백: VectorRetriever
+                log.warn("fullArchitectureSnapshot 토큰 초과 → VectorRetriever 폴백");
+                List<VectorRetriever.ScoredResult> hits = vectorRetriever.findSimilarNodes(archId, question);
+                yield buildFromHits(hits);
+            }
+            case EDGE_BEHAVIOR_NODES, EDGE_BEHAVIOR_EXPLAIN -> {
+                List<VectorRetriever.ScoredResult> edgeHits = vectorRetriever.findSimilarEdges(archId, question);
+                List<VectorRetriever.ScoredResult> nodeHits = vectorRetriever.findSimilarNodes(archId, question);
+                List<VectorRetriever.ScoredResult> combined = new ArrayList<>();
+                combined.addAll(edgeHits);
+                combined.addAll(nodeHits);
+                yield buildFromHits(combined);
+            }
+            case HUB_NODES -> {
+                String ctx = graphRetriever.findHubNodes(archId, topK);
+                yield new ContextResult(ctx, List.of());
+            }
+            case FLOW_TRACE -> {
+                String ctx = graphRetriever.traceFlow(archId, question);
+                yield new ContextResult(ctx, List.of());
+            }
+            case FALLBACK -> {
+                List<VectorRetriever.ScoredResult> hits = hybridRetriever.retrieve(archId, question);
+                yield buildFromHits(hits);
+            }
+        };
+    }
+
+    // ── 헬퍼 ─────────────────────────────────────────────────────────────────
+
+    private ContextResult buildFromHits(List<VectorRetriever.ScoredResult> hits) {
+        StringBuilder sb = new StringBuilder();
+        List<SourceRef> sources = new ArrayList<>();
+        for (VectorRetriever.ScoredResult hit : hits) {
+            String snippet = truncateDescription(hit.snippet());
+            sb.append(String.format("[%s:%s] %s\n  %s\n",
+                    hit.type().toUpperCase().charAt(0), hit.id(), hit.label(), snippet));
+            sources.add(new SourceRef(hit.type(), hit.id(), hit.label(), snippet));
+        }
+        return new ContextResult(sb.toString(), sources);
+    }
+
+    private List<SourceRef> sourcesFromGraph(String ctx, String type) {
+        // GraphRetriever 결과는 단일 텍스트 — SourceRef로 변환
+        if (ctx == null || ctx.isBlank()) return List.of();
+        return List.of(new SourceRef(type, "", "", truncateDescription(ctx)));
+    }
+
+    private String wrapAndTruncate(String rawContext, int tokenLimit) {
+        // 단순 문자 수 근사: 4문자 ≈ 1 토큰
+        int charLimit = tokenLimit * 4;
+        String body = rawContext;
+        boolean truncated = false;
+        if (body.length() > charLimit) {
+            body = body.substring(0, charLimit);
+            truncated = true;
+        }
+        // <context> 래핑은 시스템 프롬프트 템플릿({{context}})이 담당하므로 여기선 raw content만 반환
+        return truncated ? body + "\n[TRUNCATED]" : body;
+    }
+
+    private String truncateDescription(String text) {
+        if (text == null) return "";
+        return text.length() > 2000 ? text.substring(0, 2000) : text;
+    }
+
+    private int estimateTokens(String text) {
+        return text == null ? 0 : text.length() / 4;
+    }
+
+    private boolean isLargeIntent(QueryIntent intent) {
+        return intent == QueryIntent.STRUCTURE_TOPIC
+                || intent == QueryIntent.IMPLEMENTATION_TOPIC
+                || intent == QueryIntent.HUB_NODES
+                || intent == QueryIntent.FLOW_TRACE;
+    }
+
+    private record ContextResult(String rawContext, List<SourceRef> sources) {}
+}
