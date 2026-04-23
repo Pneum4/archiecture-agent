@@ -16,6 +16,13 @@ public class QueryController {
 
     @PostMapping("/query")
     public QueryResponse query(@Valid @RequestBody QueryRequest request) {
-        return queryService.answer(request.getQuestion(), request.getArchId());
+        return queryService.answer(request.getQuestion(), request.getArchId(), false);
+    }
+
+    @PostMapping("/query/test")
+    public QueryResponse queryTest(@Valid @RequestBody QueryRequest request) {
+        request.setQuestion("이 프로젝트의 github 관련된 부분 설명해주세요");
+        request.setArchId("ahmedkhaleel2004__gitdiagram");
+        return queryService.answer(request.getQuestion(), request.getArchId(), true);
     }
 }

@@ -3,6 +3,7 @@ package com.example.graphrag.dto;
 import com.example.graphrag.service.classify.QueryIntent;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
 

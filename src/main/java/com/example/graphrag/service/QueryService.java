@@ -40,7 +40,9 @@ public class QueryService {
     @Value("${graphrag.context.maxTokensLarge:20000}")
     private int maxTokensLarge;
 
-    public QueryResponse answer(String question, String archId) {
+    private final String TEST_ANSWER = "1. **핵심 답변**  \\n이 프로젝트에서 GitHub 관련 기능은 **GitHub API로부터 저장소의 원시 데이터(메타데이터, 파일 트리, 브랜치, README 등)를 가져오는 “데이터 수집” 파트**로 구성되어 있습니다. 이를 담당하는 컴포넌트는 **GitHub Data Fetching**이며, **API 호출을 통해 GitHub API에서 필요한 정보를 조회**합니다.\\n\\n2. **관련 노드/엣지**  \\n- [N:github_fetcher] GitHub Data Fetching  \\n- [N:github_api] GitHub API  \\n- [E] github_fetcher -- API Call --> github_api  \\n- [E:ahmedkhaleel2004__gitdiagram:e999df0883d6e20e6f9103fad837a8f990cf5695] Fetch Raw Data  \\n\\n3. **주의사항**  \\n- 제공된 컨텍스트에는 **GitHub에서 가져온 데이터를 이후에 어떻게 가공/저장/프론트엔드에 전달하는지**(예: 백엔드 서비스, DB, 캐시, 인증 방식 등)에 대한 정보가 없습니다.";
+
+    public QueryResponse answer(String question, String archId, boolean testMode) {
         String resolvedArchId = resolveArchId(archId);
         QueryIntent intent = classifier.classify(question);
         log.info("Query intent={} archId={} question='{}'", intent, resolvedArchId, question);
@@ -53,7 +55,9 @@ public class QueryService {
         log.info("Context 조립 완료: intent={}, archId={}, contextChars={}, truncated={}, sources={}",
                 intent, resolvedArchId, ctx.rawContext().length(), truncated, ctx.sources().size());
 
-        String answer = assistant.ask(wrappedContext, question);
+        String answer = TEST_ANSWER;
+        if(!testMode)
+            answer = assistant.ask(wrappedContext, question);
 
         return QueryResponse.builder()
                 .answer(answer)
