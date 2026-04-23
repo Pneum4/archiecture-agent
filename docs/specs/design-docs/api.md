@@ -1,4 +1,4 @@
-> 최종 갱신: 2026-04-22 | 관리: spec-updater 에이전트 자동 갱신
+> 최종 갱신: 2026-04-23 | 관리: spec-updater 에이전트 자동 갱신
 
 # API 명세
 
@@ -14,6 +14,7 @@ Content-Type: `application/json`
 - **Controller**: `IngestionController#ingest`
 - **HTTP 상태**: 202 Accepted / 400 Bad Request / 500 Internal Server Error
 - **설명**: 다이어그램 그래프(Architecture + Group + Node + Edge)를 Neo4j에 적재하고 임베딩을 생성한다. 동일 archId 재요청 시 기존 데이터를 전체 교체(purge & re-ingest)한다.
+- **의존성**: `IngestionService`, `ResourceLoader`, `ObjectMapper`
 - **Request Body**:
   | 필드 | 타입 | 필수 | 설명 |
   |------|------|------|------|
@@ -34,6 +35,15 @@ Content-Type: `application/json`
     "edgeCount": 15
   }
   ```
+
+---
+
+### POST /api/v1/ingest/test
+
+- **Controller**: `IngestionController#ingest` (no-arg)
+- **HTTP 상태**: 202 Accepted / 500 Internal Server Error
+- **설명**: `test-data/test_diagram.json` 파일을 읽어 적재하는 개발/테스트 전용 엔드포인트. Request Body 없음.
+- **Response**: `POST /api/v1/ingest`와 동일 형식
 
 ---
 

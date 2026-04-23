@@ -1,4 +1,4 @@
-> 최종 갱신: 2026-04-22 | 관리: spec-updater 에이전트 자동 갱신
+> 최종 갱신: 2026-04-23 | 관리: spec-updater 에이전트 자동 갱신
 
 # 데이터 모델
 
@@ -118,19 +118,39 @@
 
 ### 벡터 인덱스 (EmbeddingStore)
 
-| 항목 | 값 |
-|------|-----|
-| 구현체 | `Neo4jEmbeddingStore` |
-| 인덱스명 | `graphrag_embeddings` |
-| 노드 레이블 | `Embedding` |
-| 임베딩 차원 | 3072 (`text-embedding-3-large`) |
-| 유사도 함수 | cosine |
-| 메타데이터 | `archId`, `kind`(group/node/edge), `refId`, `label` |
+~~`Neo4jEmbeddingStore`~~ — 제거됨. 임베딩 저장소는 PostgreSQL PgVector로 이전.
 
-임베딩 세그먼트 포맷:
+임베딩 세그먼트 포맷 (동일 유지):
 - Group: `[GROUP] {label}\n{description}`
 - Node: `[NODE] {label} ({type})\n{path}\n{description}`
 - Edge: `[EDGE] {fromLabel} -- {edgeLabel} --> {toLabel}\n{description}`
+
+---
+
+## PostgreSQL 임베딩 스토어 (@Entity)
+
+### EmbeddingEntity
+
+> 패키지: `com.example.graphrag.domain.embedding.EmbeddingEntity`  
+> 테이블: `graphrag_embeddings`
+
+| 필드 | 컬럼 | 타입 | 제약 | 설명 |
+|------|------|------|------|------|
+| `id` | `id` | UUID | PK | 자동 생성 UUID |
+| `archId` | `arch_id` | varchar(255) | NOT NULL | 아키텍처 식별자 |
+| `kind` | `kind` | varchar(32) | NOT NULL | `group` / `node` / `edge` |
+| `refId` | `ref_id` | varchar(512) | NOT NULL | `archId:원본ID` 형식 복합키 |
+| `label` | `label` | varchar(512) | - | 표시명 |
+| `content` | `content` | text | NOT NULL | 임베딩 원본 텍스트 |
+| `embedding` | `embedding` | vector(3072) | NOT NULL | PgVector 임베딩 벡터 |
+| `createdAt` | `created_at` | timestamptz | NOT NULL | 적재 시각 |
+
+| 항목 | 값 |
+|------|-----|
+| 구현체 | `JpaEmbeddingStoreAdapter` (커스텀 JPA 어댑터) |
+| 저장소 | `EmbeddingRepository` (Spring Data JPA) |
+| 유사도 함수 | cosine (`embedding <=> CAST(:queryVec AS vector)`) |
+| 검색 필터 | `archId` + `kind` 필수 조건 |
 
 ---
 
@@ -139,5 +159,4 @@
 | 소스 | 드라이버 | URL |
 |------|---------|-----|
 | Neo4j | Spring Data Neo4j (bolt) | `bolt://localhost:7687` |
-
-~~PostgreSQL~~ — 미사용 (초기 설계에서 제거됨)
+| PostgreSQL + pgvector | Spring Data JPA / Hibernate | `${PGVECTOR_URL}` |

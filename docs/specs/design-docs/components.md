@@ -1,4 +1,4 @@
-> 최종 갱신: 2026-04-22 | 관리: spec-updater 에이전트 자동 갱신
+> 최종 갱신: 2026-04-23 | 관리: spec-updater 에이전트 자동 갱신
 
 # 컴포넌트 명세
 
@@ -17,12 +17,13 @@
 
 ### IngestionController
 - **패키지**: `com.example.graphrag.controller`
-- **의존성**: `IngestionService`
+- **의존성**: `IngestionService`, `ResourceLoader`, `ObjectMapper`
 - **책임**: 다이어그램 그래프 적재 요청 수신
 
 | 메서드 | 매핑 | 설명 |
 |--------|------|------|
 | `ingest(IngestRequest): Map` | `POST /api/v1/ingest` | 그래프 적재 및 임베딩 생성 |
+| `ingest(): Map` | `POST /api/v1/ingest/test` | `test-data/test_diagram.json` 파일로 테스트 적재 |
 
 ### QueryController
 - **패키지**: `com.example.graphrag.controller`
@@ -151,16 +152,23 @@
 |--------|------|
 | `ask(@V("context") String, @UserMessage String): String` | 컨텍스트 주입 후 LLM 답변 생성 |
 
+### JpaEmbeddingStoreAdapter
+- **패키지**: `com.example.graphrag.ai.embedding`
+- **유형**: `EmbeddingStore<TextSegment>` 구현체
+- **의존성**: `EmbeddingRepository`
+- **책임**: PostgreSQL PgVector 기반 임베딩 저장·검색. `addAll`, `search(archId+kind 필터)`, `removeAll(archId 필터)` 지원
+
 ---
 
 ## Repositories
 
 | 클래스 | 패키지 | 역할 |
 |--------|--------|------|
-| `ArchitectureRepository` | `repository` | `Architecture` CRUD (Spring Data Neo4j) |
-| `GroupRepository` | `repository` | `Group` CRUD |
-| `NodeRepository` | `repository` | `NodeEntity` CRUD |
-| `GraphQueryRepository` | `repository` | 커스텀 Cypher 쿼리 (목록·카운트) |
+| `ArchitectureRepository` | `repository.graph` | `Architecture` CRUD (Spring Data Neo4j) |
+| `GroupRepository` | `repository.graph` | `Group` CRUD |
+| `NodeRepository` | `repository.graph` | `NodeEntity` CRUD |
+| `GraphQueryRepository` | `repository.graph` | 커스텀 Cypher 쿼리 (목록·카운트) |
+| `EmbeddingRepository` | `repository.embedding` | `EmbeddingEntity` JPA CRUD + PgVector cosine 검색 (Spring Data JPA) |
 
 ---
 
@@ -168,11 +176,12 @@
 
 | 클래스 | 패키지 | 역할 |
 |--------|--------|------|
-| `LangChain4jConfig` | `ai.config` | `ChatLanguageModel`, `EmbeddingModel` Bean 등록 |
-| `AssistantConfig` | `ai.config` | `GraphRagAssistant` AiServices Bean 등록 |
-| `EmbeddingStoreConfig` | `ai.config` | `Neo4jEmbeddingStore` Bean 등록 |
+| `LangChain4jConfig` | `ai.config` | `ChatModel`(`OpenAiChatModel`), `EmbeddingModel` Bean 등록 |
+| `AssistantConfig` | `ai.config` | `GraphRagAssistant` AiServices Bean 등록 (`ChatModel` 주입) |
+| `EmbeddingStoreConfig` | `ai.config` | `JpaEmbeddingStoreAdapter` Bean 등록 (`EmbeddingRepository` 주입) |
 | `TransactionConfig` | `config` | `TransactionTemplate` Bean 등록 |
 | `ObjectMapperConfig` | `config` | Jackson `ObjectMapper` (JavaTimeModule) 등록 |
+| `RepositoriesConfig` | `config` | Neo4j(`repository.graph`) + JPA(`repository.embedding`) 저장소 분리 설정 |
 
 ---
 
@@ -183,15 +192,15 @@ QueryController ──→ QueryService
                         ├──→ RuleBasedQueryClassifier
                         ├──→ GraphRetriever ──→ LuceneQuerySanitizer
                         ├──→ VectorRetriever ──→ EmbeddingModel
-                        │                    └──→ EmbeddingStore
+                        │                    └──→ EmbeddingStore (JpaEmbeddingStoreAdapter)
                         ├──→ HybridRetriever ──→ VectorRetriever
                         │                    └──→ LuceneQuerySanitizer
-                        └──→ GraphRagAssistant (AiServices → ChatLanguageModel)
+                        └──→ GraphRagAssistant (AiServices → ChatModel)
 
 IngestionController ──→ IngestionService
                              ├──→ IngestionLockRegistry
                              ├──→ EmbeddingModel
-                             ├──→ EmbeddingStore
+                             ├──→ EmbeddingStore (JpaEmbeddingStoreAdapter → EmbeddingRepository)
                              └──→ TransactionTemplate → Neo4jTransactionManager
 
 DiagramController ──→ GraphQueryRepository
