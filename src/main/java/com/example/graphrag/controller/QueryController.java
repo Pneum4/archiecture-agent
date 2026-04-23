@@ -5,7 +5,10 @@ import com.example.graphrag.dto.QueryResponse;
 import com.example.graphrag.service.QueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -14,9 +17,14 @@ public class QueryController {
 
     private final QueryService queryService;
 
-    @PostMapping("/query")
-    public QueryResponse query(@Valid @RequestBody QueryRequest request) {
+    @PostMapping("/query/http")
+    public QueryResponse queryHttp(@Valid @RequestBody QueryRequest request) {
         return queryService.answer(request.getQuestion(), request.getArchId(), false);
+    }
+
+    @PostMapping(value = "/query", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> query(@Valid @RequestBody QueryRequest request) {
+        return queryService.answerFlux(request.getQuestion(), request.getArchId());
     }
 
     @PostMapping("/query/test")

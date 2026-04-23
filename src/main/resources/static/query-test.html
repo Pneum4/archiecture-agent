@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>GraphRAG Query Test</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #222; }
+    h1 { font-size: 1.4rem; margin-bottom: 20px; }
+    label { display: block; margin-bottom: 6px; font-size: 0.9rem; font-weight: 600; }
+    input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.95rem; margin-bottom: 12px; }
+    .btn-row { display: flex; gap: 8px; margin-bottom: 16px; }
+    button { padding: 8px 18px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9rem; }
+    #btn-query { background: #4f46e5; color: #fff; }
+    #btn-query:disabled { background: #a5b4fc; cursor: not-allowed; }
+    #btn-clear { background: #e5e7eb; color: #374151; }
+    #status { font-size: 0.85rem; color: #6b7280; margin-bottom: 8px; min-height: 1.2em; }
+    #output {
+      white-space: pre-wrap; word-break: break-word;
+      border: 1px solid #d1d5db; border-radius: 6px;
+      padding: 14px; min-height: 120px; background: #f9fafb;
+      font-family: 'Consolas', monospace; font-size: 0.9rem; line-height: 1.6;
+    }
+    #meta { font-size: 0.8rem; color: #6b7280; margin-top: 8px; }
+    #meta span { margin-right: 16px; }
+    .error-text { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <h1>GraphRAG Query Test</h1>
+
+  <label for="question">질문</label>
+  <input id="question" type="text" placeholder="예: 이 프로젝트의 주요 컴포넌트를 설명해주세요" value="이 프로젝트의 주요 컴포넌트를 설명해주세요">
+
+  <label for="archId">Arch ID <small style="font-weight:normal;color:#6b7280">(생략 가능 — 단일 아키텍처 적재 시 자동 선택)</small></label>
+  <input id="archId" type="text" value="ahmedkhaleel2004__gitdiagram">
+
+  <div class="btn-row">
+    <button id="btn-query" onclick="sendQuery()">질문하기</button>
+    <button id="btn-clear" onclick="clearAll()">초기화</button>
+  </div>
+
+  <div id="status"></div>
+  <div id="output"></div>
+  <div id="meta"></div>
+
+  <script>
+    let controller = null;
+
+    async function sendQuery() {
+      const question = document.getElementById('question').value.trim();
+      const archId   = document.getElementById('archId').value.trim();
+
+      if (!question) { alert('질문을 입력하세요.'); return; }
+
+      clearAll();
+      setStatus('스트리밍 중...');
+      document.getElementById('btn-query').disabled = true;
+
+      controller = new AbortController();
+
+      const body = { question };
+      if (archId) body.archId = archId;
+
+      try {
+        const res = await fetch('http://localhost:8080/api/v1/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const text = await res.text();
+          showError('HTTP ' + res.status + ': ' + text);
+          return;
+        }
+
+        const reader  = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer    = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          // TCP 청크 경계에서 잘린 줄을 buffer에 누적
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop(); // 마지막 불완전한 줄은 다음 청크까지 보존
+
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const raw = line.slice(5).trim();
+            if (!raw) continue;
+            try {
+              handleEvent(JSON.parse(raw));
+            } catch (_) { /* 파싱 실패 무시 */ }
+          }
+        }
+
+        // 잔여 buffer 처리
+        if (buffer.startsWith('data:')) {
+          const raw = buffer.slice(5).trim();
+          if (raw) {
+            try { handleEvent(JSON.parse(raw)); } catch (_) {}
+          }
+        }
+
+        setStatus('완료');
+      } catch (e) {
+        if (e.name !== 'AbortError') showError(e.message);
+        else setStatus('취소됨');
+      } finally {
+        document.getElementById('btn-query').disabled = false;
+        controller = null;
+      }
+    }
+
+    function handleEvent(evt) {
+      if (evt.type === 'token') {
+        document.getElementById('output').textContent += evt.content;
+      } else if (evt.type === 'done') {
+        const sources = evt.sources ? evt.sources.length : 0;
+        document.getElementById('meta').innerHTML =
+          `<span>intent: <b>${evt.intent ?? '-'}</b></span>` +
+          `<span>sources: <b>${sources}</b></span>` +
+          `<span>truncated: <b>${evt.truncated}</b></span>`;
+        setStatus('완료');
+      } else if (evt.type === 'error') {
+        showError(evt.message);
+      }
+    }
+
+    function showError(msg) {
+      document.getElementById('output').innerHTML = `<span class="error-text">오류: ${escHtml(msg)}</span>`;
+      setStatus('');
+    }
+
+    function setStatus(msg) {
+      document.getElementById('status').textContent = msg;
+    }
+
+    function clearAll() {
+      if (controller) { controller.abort(); controller = null; }
+      document.getElementById('output').textContent = '';
+      document.getElementById('meta').innerHTML = '';
+      setStatus('');
+    }
+
+    function escHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+- [GraphRAG 프로젝트 기술 스택](project_graphrag_stack.md) — Spring Boot 3.5/Java 21/LangChain4j 1.13.0/WebFlux 없음, SseEmitter 사용
+- [GraphRAG 코드 작성 워크플로우](project_workflow.md) — 계획 문서 작성 → adversarial-review APPROVED → 코드 작성 순서 필수

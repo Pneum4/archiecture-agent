@@ -1,6 +1,7 @@
 package com.example.graphrag.service;
 
 import com.example.graphrag.ai.GraphRagAssistant;
+import com.example.graphrag.ai.StreamingGraphRagAssistant;
 import com.example.graphrag.dto.QueryResponse;
 import com.example.graphrag.dto.SourceRef;
 import com.example.graphrag.repository.graph.ArchitectureRepository;
@@ -9,15 +10,22 @@ import com.example.graphrag.service.classify.RuleBasedQueryClassifier;
 import com.example.graphrag.service.retrieve.GraphRetriever;
 import com.example.graphrag.service.retrieve.HybridRetriever;
 import com.example.graphrag.service.retrieve.VectorRetriever;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -29,7 +37,9 @@ public class QueryService {
     private final VectorRetriever vectorRetriever;
     private final HybridRetriever hybridRetriever;
     private final GraphRagAssistant assistant;
+    private final StreamingGraphRagAssistant streamingAssistant;
     private final ArchitectureRepository architectureRepository;
+    private final ObjectMapper objectMapper;
 
     @Value("${graphrag.retriever.topK:6}")
     private int topK;
@@ -65,6 +75,75 @@ public class QueryService {
                 .sources(ctx.sources())
                 .truncated(truncated)
                 .resolvedArchId(resolvedArchId.equals(archId) ? null : resolvedArchId)
+                .build();
+    }
+
+    public Flux<ServerSentEvent<String>> answerFlux(String question, String archId) {
+        String resolvedArchId = resolveArchId(archId);
+        QueryIntent intent = classifier.classify(question);
+        log.info("SSE Query intent={} archId={} question='{}'", intent, resolvedArchId, question);
+
+        ContextResult ctx = buildContext(intent, resolvedArchId, question);
+        int tokenBudget = isLargeIntent(intent) ? maxTokensLarge : maxTokens;
+        String wrappedContext = wrapAndTruncate(ctx.rawContext(), tokenBudget);
+        boolean truncated = wrappedContext.endsWith("[TRUNCATED]");
+
+        return Flux.<ServerSentEvent<String>>create(sink ->
+            streamingAssistant.askStream(wrappedContext, question)
+                .onPartialResponse(token -> {
+                    if (!sink.isCancelled()) {
+                        sink.next(toTokenEvent(token));
+                    }
+                })
+                .onCompleteResponse(response -> {
+                    if (!sink.isCancelled()) {
+                        sink.next(toDoneEvent(intent, ctx.sources(), truncated));
+                        sink.complete();
+                    }
+                })
+                .onError(throwable -> {
+                    log.error("SSE 스트리밍 오류", throwable);
+                    if (!sink.isCancelled()) {
+                        sink.next(toErrorEvent());
+                        sink.complete();
+                    }
+                })
+                .start()
+        ).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private ServerSentEvent<String> toTokenEvent(String token) {
+        try {
+            return ServerSentEvent.<String>builder()
+                    .data(objectMapper.writeValueAsString(Map.of("type", "token", "content", token)))
+                    .build();
+        } catch (JsonProcessingException e) {
+            return ServerSentEvent.<String>builder()
+                    .data("{\"type\":\"token\",\"content\":\"\"}")
+                    .build();
+        }
+    }
+
+    private ServerSentEvent<String> toDoneEvent(QueryIntent intent, List<SourceRef> sources, boolean truncated) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("type", "done");
+            payload.put("intent", intent.name());
+            payload.put("sources", sources);
+            payload.put("truncated", truncated);
+            return ServerSentEvent.<String>builder()
+                    .data(objectMapper.writeValueAsString(payload))
+                    .build();
+        } catch (JsonProcessingException e) {
+            return ServerSentEvent.<String>builder()
+                    .data("{\"type\":\"done\"}")
+                    .build();
+        }
+    }
+
+    private ServerSentEvent<String> toErrorEvent() {
+        return ServerSentEvent.<String>builder()
+                .data("{\"type\":\"error\",\"message\":\"서버 오류가 발생했습니다\"}")
                 .build();
     }
 
